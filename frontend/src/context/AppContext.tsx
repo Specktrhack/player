@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ParsedPlaylist, Channel } from '../utils/m3uParser';
+import { ParsedPlaylist, Channel, getAllChannelIds } from '../utils/m3uParser';
+import { EPGData, calculateProgramProgress } from '../utils/epgParser';
+import { fetchEPGData } from '../utils/playlistFetcher';
 
 interface UserCredentials {
   username: string;
@@ -37,6 +39,14 @@ interface AppContextType {
   filteredChannels: (channels: Channel[]) => Channel[];
   playlistUrl: string;
   setPlaylistUrl: (url: string) => void;
+  // EPG State
+  epgData: EPGData;
+  epgLoading: boolean;
+  epgError: string | null;
+  refreshEPG: () => Promise<void>;
+  getChannelEPG: (channelId: string) => { current: any; next: any } | null;
+  getChannelProgress: (channelId: string) => number;
+  epgRefreshTime: number; // Timestamp for UI refresh
 }
 
 const defaultSettings: AppSettings = {
@@ -46,11 +56,12 @@ const defaultSettings: AppSettings = {
 };
 
 const FAVORITES_STORAGE_KEY = '@quantum_stream_favorites';
+const EPG_REFRESH_INTERVAL = 60000; // 1 minute
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [playlistData, setPlaylistData] = useState<ParsedPlaylist | null>(null);
+  const [playlistData, setPlaylistDataState] = useState<ParsedPlaylist | null>(null);
   const [userCredentials, setUserCredentials] = useState<UserCredentials | null>(null);
   const [appSettings, setAppSettings] = useState<AppSettings>(defaultSettings);
   const [isConnected, setIsConnected] = useState(false);
@@ -59,11 +70,88 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [favorites, setFavorites] = useState<Channel[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [playlistUrl, setPlaylistUrl] = useState('');
+  
+  // EPG State
+  const [epgData, setEpgData] = useState<EPGData>({});
+  const [epgLoading, setEpgLoading] = useState(false);
+  const [epgError, setEpgError] = useState<string | null>(null);
+  const [epgRefreshTime, setEpgRefreshTime] = useState(Date.now());
+  
+  const epgRefreshIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Load favorites from AsyncStorage on mount
   useEffect(() => {
     loadFavorites();
   }, []);
+
+  // Auto-refresh EPG progress bars every minute
+  useEffect(() => {
+    if (isConnected && Object.keys(epgData).length > 0) {
+      epgRefreshIntervalRef.current = setInterval(() => {
+        setEpgRefreshTime(Date.now());
+      }, EPG_REFRESH_INTERVAL);
+      
+      return () => {
+        if (epgRefreshIntervalRef.current) {
+          clearInterval(epgRefreshIntervalRef.current);
+        }
+      };
+    }
+  }, [isConnected, epgData]);
+
+  // Fetch EPG when playlist changes
+  useEffect(() => {
+    if (playlistData?.epgUrl) {
+      fetchEPGDataAsync();
+    }
+  }, [playlistData?.epgUrl]);
+
+  const fetchEPGDataAsync = async () => {
+    if (!playlistData?.epgUrl) return;
+    
+    setEpgLoading(true);
+    setEpgError(null);
+    
+    try {
+      const channelIds = getAllChannelIds(playlistData);
+      const result = await fetchEPGData(playlistData.epgUrl, channelIds);
+      
+      if (result.success && result.data) {
+        setEpgData(result.data);
+        console.log('EPG loaded successfully:', Object.keys(result.data).length, 'channels');
+      } else {
+        setEpgError(result.error || 'Failed to load EPG');
+      }
+    } catch (error) {
+      console.error('EPG fetch error:', error);
+      setEpgError('Failed to load EPG data');
+    } finally {
+      setEpgLoading(false);
+    }
+  };
+
+  const refreshEPG = async () => {
+    await fetchEPGDataAsync();
+  };
+
+  const setPlaylistData = (data: ParsedPlaylist | null) => {
+    setPlaylistDataState(data);
+    // Clear EPG when playlist changes
+    if (!data) {
+      setEpgData({});
+      setEpgError(null);
+    }
+  };
+
+  const getChannelEPG = (channelId: string) => {
+    return epgData[channelId] || null;
+  };
+
+  const getChannelProgress = (channelId: string): number => {
+    const channelEpg = epgData[channelId];
+    if (!channelEpg?.current) return 0;
+    return calculateProgramProgress(channelEpg.current);
+  };
 
   const loadFavorites = async () => {
     try {
@@ -140,6 +228,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         filteredChannels,
         playlistUrl,
         setPlaylistUrl,
+        // EPG
+        epgData,
+        epgLoading,
+        epgError,
+        refreshEPG,
+        getChannelEPG,
+        getChannelProgress,
+        epgRefreshTime,
       }}
     >
       {children}
