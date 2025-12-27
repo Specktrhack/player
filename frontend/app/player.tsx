@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -22,10 +22,11 @@ import {
   ArrowUpAZ,
   ArrowDownAZ,
   ListOrdered,
+  Clock,
 } from 'lucide-react-native';
 import { useApp } from '../src/context/AppContext';
 import { groupChannelsByCategory, Channel } from '../src/utils/m3uParser';
-import { mockEPG } from '../src/data/mockData';
+import { formatEPGTime, getTimeRemaining } from '../src/utils/epgParser';
 import VideoPlayer from '../src/components/VideoPlayer';
 import { PlayerSkeleton } from '../src/components/LoadingSkeleton';
 
@@ -66,6 +67,10 @@ export default function PlayerScreen() {
     isLoading,
     filteredChannels,
     searchQuery,
+    // EPG
+    getChannelEPG,
+    getChannelProgress,
+    epgRefreshTime,
   } = useApp();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('');
@@ -82,7 +87,7 @@ export default function PlayerScreen() {
   const categories = useMemo(() => Object.keys(groupedChannels), [groupedChannels]);
 
   // Set default category
-  React.useEffect(() => {
+  useEffect(() => {
     if (categories.length > 0 && !selectedCategory) {
       setSelectedCategory(categories[0]);
     }
@@ -117,6 +122,9 @@ export default function PlayerScreen() {
       addToFavorites(channel);
     }
   };
+
+  // Get EPG for selected channel
+  const selectedChannelEPG = selectedChannel ? getChannelEPG(selectedChannel.id) : null;
 
   const sortOptions: { label: string; value: SortOption }[] = [
     { label: 'Default', value: 'default' },
@@ -160,20 +168,57 @@ export default function PlayerScreen() {
         />
       </View>
 
-      {/* EPG Info Bar */}
+      {/* EPG Info Bar - Now with Real Data */}
       <View style={styles.epgBar}>
-        <View style={styles.epgItem}>
-          <View style={styles.epgDot} />
-          <Text style={styles.epgText} numberOfLines={1}>
-            Now: {mockEPG.currentProgram.title}
-          </Text>
-        </View>
-        <View style={styles.epgItem}>
-          <View style={[styles.epgDot, styles.epgDotNext]} />
-          <Text style={styles.epgText} numberOfLines={1}>
-            Next: {mockEPG.nextProgram.title}
-          </Text>
-        </View>
+        {selectedChannelEPG?.current ? (
+          <>
+            <View style={styles.epgCurrentItem}>
+              <View style={styles.epgDotLive} />
+              <View style={styles.epgCurrentInfo}>
+                <View style={styles.epgCurrentHeader}>
+                  <Text style={styles.epgLabel}>LIVE</Text>
+                  <Text style={styles.epgTimeRemaining}>
+                    {getTimeRemaining(selectedChannelEPG.current)}
+                  </Text>
+                </View>
+                <Text style={styles.epgCurrentTitle} numberOfLines={1}>
+                  {selectedChannelEPG.current.title}
+                </Text>
+                <Text style={styles.epgTime}>
+                  {formatEPGTime(selectedChannelEPG.current.start)} - {formatEPGTime(selectedChannelEPG.current.stop)}
+                </Text>
+                {/* Progress Bar */}
+                <View style={styles.epgProgressContainer}>
+                  <View 
+                    style={[
+                      styles.epgProgressBar, 
+                      { width: `${getChannelProgress(selectedChannel?.id || '')}%` }
+                    ]} 
+                  />
+                </View>
+              </View>
+            </View>
+            {selectedChannelEPG?.next && (
+              <View style={styles.epgNextItem}>
+                <View style={styles.epgDotNext} />
+                <View style={styles.epgNextInfo}>
+                  <Text style={styles.epgLabel}>NEXT</Text>
+                  <Text style={styles.epgNextTitle} numberOfLines={1}>
+                    {selectedChannelEPG.next.title}
+                  </Text>
+                  <Text style={styles.epgTime}>
+                    {formatEPGTime(selectedChannelEPG.next.start)}
+                  </Text>
+                </View>
+              </View>
+            )}
+          </>
+        ) : (
+          <View style={styles.epgEmpty}>
+            <Clock size={14} color="#555" />
+            <Text style={styles.epgEmptyText}>No program info available</Text>
+          </View>
+        )}
       </View>
 
       {/* Category & Sort Row */}
@@ -287,7 +332,7 @@ export default function PlayerScreen() {
         </View>
       )}
 
-      {/* Channel List */}
+      {/* Channel List with EPG Info */}
       <ScrollView style={styles.channelList} showsVerticalScrollIndicator={false}>
         {currentChannels.length === 0 ? (
           <View style={styles.emptyState}>
@@ -295,49 +340,69 @@ export default function PlayerScreen() {
             <Text style={styles.emptyText}>No channels found</Text>
           </View>
         ) : (
-          currentChannels.map((channel) => (
-            <TouchableOpacity
-              key={channel.id}
-              style={[
-                styles.channelItem,
-                selectedChannel?.id === channel.id && styles.channelItemActive,
-              ]}
-              onPress={() => handleChannelSelect(channel)}
-            >
-              <View style={styles.channelLogo}>
-                <Tv size={18} color="#6366f1" />
-              </View>
-              <View style={styles.channelInfo}>
-                <Text style={styles.channelName} numberOfLines={1}>
-                  {channel.displayName}
-                </Text>
-                <Text style={styles.channelGroup} numberOfLines={1}>
-                  {channel.group}
-                </Text>
-              </View>
-              
-              {/* Favorite Button */}
-              <TouchableOpacity 
-                style={styles.favoriteBtn}
-                onPress={() => toggleFavorite(channel)}
+          currentChannels.map((channel) => {
+            const channelEPG = getChannelEPG(channel.id);
+            const progress = getChannelProgress(channel.id);
+            
+            return (
+              <TouchableOpacity
+                key={channel.id}
+                style={[
+                  styles.channelItem,
+                  selectedChannel?.id === channel.id && styles.channelItemActive,
+                ]}
+                onPress={() => handleChannelSelect(channel)}
               >
-                <Heart 
-                  size={18} 
-                  color={isFavorite(channel.id) ? '#ef4444' : '#555'}
-                  fill={isFavorite(channel.id) ? '#ef4444' : 'transparent'}
-                />
-              </TouchableOpacity>
-
-              {/* Playing Indicator */}
-              {selectedChannel?.id === channel.id && (
-                <View style={styles.playingIndicator}>
-                  <View style={styles.playingDot} />
-                  <View style={[styles.playingDot, { height: 14 }]} />
-                  <View style={[styles.playingDot, { height: 8 }]} />
+                <View style={styles.channelLogo}>
+                  <Tv size={18} color="#6366f1" />
                 </View>
-              )}
-            </TouchableOpacity>
-          ))
+                <View style={styles.channelInfo}>
+                  <Text style={styles.channelName} numberOfLines={1}>
+                    {channel.displayName}
+                  </Text>
+                  {/* Show current program title */}
+                  {channelEPG?.current ? (
+                    <Text style={styles.channelProgram} numberOfLines={1}>
+                      {channelEPG.current.title}
+                    </Text>
+                  ) : (
+                    <Text style={styles.channelGroup} numberOfLines={1}>
+                      {channel.group}
+                    </Text>
+                  )}
+                  {/* Progress bar */}
+                  {channelEPG?.current && progress > 0 && (
+                    <View style={styles.channelProgressContainer}>
+                      <View 
+                        style={[styles.channelProgressBar, { width: `${progress}%` }]} 
+                      />
+                    </View>
+                  )}
+                </View>
+                
+                {/* Favorite Button */}
+                <TouchableOpacity 
+                  style={styles.favoriteBtn}
+                  onPress={() => toggleFavorite(channel)}
+                >
+                  <Heart 
+                    size={18} 
+                    color={isFavorite(channel.id) ? '#ef4444' : '#555'}
+                    fill={isFavorite(channel.id) ? '#ef4444' : 'transparent'}
+                  />
+                </TouchableOpacity>
+
+                {/* Playing Indicator */}
+                {selectedChannel?.id === channel.id && (
+                  <View style={styles.playingIndicator}>
+                    <View style={styles.playingDot} />
+                    <View style={[styles.playingDot, { height: 14 }]} />
+                    <View style={[styles.playingDot, { height: 8 }]} />
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })
         )}
       </ScrollView>
     </View>
@@ -377,32 +442,107 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
   },
+  // Enhanced EPG Bar Styles
   epgBar: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 16,
+    marginHorizontal: 12,
+    marginTop: 8,
+    marginBottom: 8,
+    padding: 10,
+    backgroundColor: 'rgba(99, 102, 241, 0.08)',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(99, 102, 241, 0.15)',
   },
-  epgItem: {
+  epgCurrentItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  epgDotLive: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#ef4444',
+    marginTop: 4,
+    marginRight: 8,
+  },
+  epgCurrentInfo: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
   },
-  epgDot: {
+  epgCurrentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  epgLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#ef4444',
+    letterSpacing: 0.5,
+  },
+  epgTimeRemaining: {
+    fontSize: 10,
+    color: '#888',
+  },
+  epgCurrentTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  epgTime: {
+    fontSize: 11,
+    color: '#666',
+    marginTop: 2,
+  },
+  epgProgressContainer: {
+    height: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 1.5,
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  epgProgressBar: {
+    height: '100%',
+    backgroundColor: '#6366f1',
+    borderRadius: 1.5,
+  },
+  epgNextItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  epgDotNext: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#ef4444',
-  },
-  epgDotNext: {
     backgroundColor: '#6366f1',
+    marginTop: 4,
+    marginRight: 8,
+    marginLeft: 1,
   },
-  epgText: {
+  epgNextInfo: {
     flex: 1,
-    fontSize: 11,
-    color: '#888',
   },
+  epgNextTitle: {
+    fontSize: 12,
+    color: '#aaa',
+    marginTop: 2,
+  },
+  epgEmpty: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 4,
+  },
+  epgEmptyText: {
+    fontSize: 12,
+    color: '#555',
+  },
+  // Filter Row
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: 12,
@@ -522,6 +662,7 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '600',
   },
+  // Channel List
   channelList: {
     flex: 1,
     paddingHorizontal: 12,
@@ -539,7 +680,7 @@ const styles = StyleSheet.create({
   channelItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
+    padding: 10,
     borderRadius: 10,
     marginBottom: 4,
     backgroundColor: 'rgba(255, 255, 255, 0.02)',
@@ -556,20 +697,37 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(99, 102, 241, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: 10,
   },
   channelInfo: {
     flex: 1,
   },
   channelName: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     color: '#fff',
   },
+  channelProgram: {
+    fontSize: 11,
+    color: '#888',
+    marginTop: 2,
+  },
   channelGroup: {
     fontSize: 11,
-    color: '#666',
+    color: '#555',
     marginTop: 2,
+  },
+  channelProgressContainer: {
+    height: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 1,
+    marginTop: 4,
+    overflow: 'hidden',
+  },
+  channelProgressBar: {
+    height: '100%',
+    backgroundColor: '#6366f1',
+    borderRadius: 1,
   },
   favoriteBtn: {
     width: 36,
