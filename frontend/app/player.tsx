@@ -11,11 +11,6 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ChevronLeft,
-  Play,
-  Pause,
-  Maximize,
-  Volume2,
-  VolumeX,
   Heart,
   Tv,
   Radio,
@@ -28,6 +23,8 @@ import {
 import { useApp } from '../src/context/AppContext';
 import { groupChannelsByCategory, Channel } from '../src/utils/m3uParser';
 import { mockEPG } from '../src/data/mockData';
+import VideoPlayer from '../src/components/VideoPlayer';
+import { PlayerSkeleton, ChannelSkeleton } from '../src/components/LoadingSkeleton';
 
 const getCategoryIcon = (category: string, size: number = 16) => {
   const categoryLower = category.toLowerCase();
@@ -43,11 +40,19 @@ export default function PlayerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { playlistData, selectedChannel, setSelectedChannel, addToFavorites, removeFromFavorites, isFavorite } = useApp();
+  const { 
+    playlistData, 
+    selectedChannel, 
+    setSelectedChannel, 
+    addToFavorites, 
+    removeFromFavorites, 
+    isFavorite,
+    isLoading,
+    filteredChannels,
+    searchQuery,
+  } = useApp();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('');
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
   const [showCategories, setShowCategories] = useState(false);
 
   // Group channels by category
@@ -65,21 +70,39 @@ export default function PlayerScreen() {
     }
   }, [categories, selectedCategory]);
 
-  const currentChannels = selectedCategory ? groupedChannels[selectedCategory] || [] : [];
+  // Get current channels and apply search filter
+  const currentChannels = useMemo(() => {
+    const channels = selectedCategory ? groupedChannels[selectedCategory] || [] : [];
+    return filteredChannels(channels);
+  }, [selectedCategory, groupedChannels, filteredChannels, searchQuery]);
 
   const handleChannelSelect = (channel: Channel) => {
     setSelectedChannel(channel);
-    setIsPlaying(true);
   };
 
-  const toggleFavorite = () => {
-    if (!selectedChannel) return;
-    if (isFavorite(selectedChannel.id)) {
-      removeFromFavorites(selectedChannel.id);
+  const toggleFavorite = (channel: Channel) => {
+    if (isFavorite(channel.id)) {
+      removeFromFavorites(channel.id);
     } else {
-      addToFavorites(selectedChannel);
+      addToFavorites(channel);
     }
   };
+
+  // Show skeleton while loading
+  if (isLoading || !playlistData) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+            <ChevronLeft size={22} color="#fff" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Live TV</Text>
+          <View style={styles.headerRight} />
+        </View>
+        <PlayerSkeleton />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -94,81 +117,24 @@ export default function PlayerScreen() {
 
       {/* Video Player Area */}
       <View style={[styles.videoContainer, { height: width * 0.56 }]}>
-        <View style={styles.videoPlaceholder}>
-          {selectedChannel ? (
-            <>
-              <Tv size={40} color="#6366f1" />
-              <Text style={styles.videoChannelName}>
-                {selectedChannel.displayName}
-              </Text>
-              <Text style={styles.videoStatus}>
-                {isPlaying ? 'Now Playing' : 'Paused'}
-              </Text>
-            </>
-          ) : (
-            <>
-              <Tv size={40} color="#333" />
-              <Text style={styles.videoPrompt}>
-                Select a channel to start
-              </Text>
-            </>
-          )}
-        </View>
-
-        {/* Video Controls Overlay */}
-        <View style={styles.videoControls}>
-          <TouchableOpacity
-            style={styles.controlBtn}
-            onPress={() => setIsPlaying(!isPlaying)}
-          >
-            {isPlaying ? (
-              <Pause size={20} color="#fff" />
-            ) : (
-              <Play size={20} color="#fff" />
-            )}
-          </TouchableOpacity>
-          
-          <TouchableOpacity
-            style={styles.controlBtn}
-            onPress={() => setIsMuted(!isMuted)}
-          >
-            {isMuted ? (
-              <VolumeX size={18} color="#fff" />
-            ) : (
-              <Volume2 size={18} color="#fff" />
-            )}
-          </TouchableOpacity>
-
-          {selectedChannel && (
-            <TouchableOpacity
-              style={styles.controlBtn}
-              onPress={toggleFavorite}
-            >
-              <Heart
-                size={18}
-                color={isFavorite(selectedChannel?.id || '') ? '#ef4444' : '#fff'}
-                fill={isFavorite(selectedChannel?.id || '') ? '#ef4444' : 'transparent'}
-              />
-            </TouchableOpacity>
-          )}
-
-          <TouchableOpacity style={styles.controlBtn}>
-            <Maximize size={18} color="#fff" />
-          </TouchableOpacity>
-        </View>
+        <VideoPlayer 
+          channel={selectedChannel}
+          onFavoriteToggle={() => selectedChannel && toggleFavorite(selectedChannel)}
+          isFavorite={selectedChannel ? isFavorite(selectedChannel.id) : false}
+        />
       </View>
 
       {/* EPG Info Bar */}
       <View style={styles.epgBar}>
         <View style={styles.epgItem}>
           <View style={styles.epgDot} />
-          <Text style={styles.epgText}>
+          <Text style={styles.epgText} numberOfLines={1}>
             Now: {mockEPG.currentProgram.title}
           </Text>
         </View>
         <View style={styles.epgItem}>
           <View style={[styles.epgDot, styles.epgDotNext]} />
-          <Text style={styles.epgText}>
+          <Text style={styles.epgText} numberOfLines={1}>
             Next: {mockEPG.nextProgram.title}
           </Text>
         </View>
@@ -182,6 +148,9 @@ export default function PlayerScreen() {
         <View style={styles.categorySelectorLeft}>
           {getCategoryIcon(selectedCategory, 18)}
           <Text style={styles.categorySelectorText}>{selectedCategory || 'Select Category'}</Text>
+          <View style={styles.categoryCountBadge}>
+            <Text style={styles.categoryCountText}>{currentChannels.length}</Text>
+          </View>
         </View>
         <ChevronDown 
           size={18} 
@@ -228,38 +197,56 @@ export default function PlayerScreen() {
 
       {/* Channel List */}
       <ScrollView style={styles.channelList} showsVerticalScrollIndicator={false}>
-        {currentChannels.map((channel) => (
-          <TouchableOpacity
-            key={channel.id}
-            style={[
-              styles.channelItem,
-              selectedChannel?.id === channel.id && styles.channelItemActive,
-            ]}
-            onPress={() => handleChannelSelect(channel)}
-          >
-            <View style={styles.channelLogo}>
-              <Tv size={18} color="#6366f1" />
-            </View>
-            <View style={styles.channelInfo}>
-              <Text style={styles.channelName} numberOfLines={1}>
-                {channel.displayName}
-              </Text>
-              <Text style={styles.channelGroup} numberOfLines={1}>
-                {channel.group}
-              </Text>
-            </View>
-            {isFavorite(channel.id) && (
-              <Heart size={14} color="#ef4444" fill="#ef4444" />
-            )}
-            {selectedChannel?.id === channel.id && isPlaying && (
-              <View style={styles.playingIndicator}>
-                <View style={styles.playingDot} />
-                <View style={[styles.playingDot, { height: 12 }]} />
-                <View style={[styles.playingDot, { height: 8 }]} />
+        {currentChannels.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Tv size={32} color="#333" />
+            <Text style={styles.emptyText}>No channels found</Text>
+          </View>
+        ) : (
+          currentChannels.map((channel) => (
+            <TouchableOpacity
+              key={channel.id}
+              style={[
+                styles.channelItem,
+                selectedChannel?.id === channel.id && styles.channelItemActive,
+              ]}
+              onPress={() => handleChannelSelect(channel)}
+            >
+              <View style={styles.channelLogo}>
+                <Tv size={18} color="#6366f1" />
               </View>
-            )}
-          </TouchableOpacity>
-        ))}
+              <View style={styles.channelInfo}>
+                <Text style={styles.channelName} numberOfLines={1}>
+                  {channel.displayName}
+                </Text>
+                <Text style={styles.channelGroup} numberOfLines={1}>
+                  {channel.group}
+                </Text>
+              </View>
+              
+              {/* Favorite Button */}
+              <TouchableOpacity 
+                style={styles.favoriteBtn}
+                onPress={() => toggleFavorite(channel)}
+              >
+                <Heart 
+                  size={18} 
+                  color={isFavorite(channel.id) ? '#ef4444' : '#555'}
+                  fill={isFavorite(channel.id) ? '#ef4444' : 'transparent'}
+                />
+              </TouchableOpacity>
+
+              {/* Playing Indicator */}
+              {selectedChannel?.id === channel.id && (
+                <View style={styles.playingIndicator}>
+                  <View style={styles.playingDot} />
+                  <View style={[styles.playingDot, { height: 14 }]} />
+                  <View style={[styles.playingDot, { height: 8 }]} />
+                </View>
+              )}
+            </TouchableOpacity>
+          ))
+        )}
       </ScrollView>
     </View>
   );
@@ -294,47 +281,9 @@ const styles = StyleSheet.create({
     width: 36,
   },
   videoContainer: {
-    backgroundColor: '#000',
     marginHorizontal: 12,
     borderRadius: 12,
     overflow: 'hidden',
-  },
-  videoPlaceholder: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  videoChannelName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#fff',
-    marginTop: 10,
-  },
-  videoStatus: {
-    fontSize: 12,
-    color: '#6366f1',
-    marginTop: 4,
-  },
-  videoPrompt: {
-    fontSize: 13,
-    color: '#444',
-    marginTop: 10,
-  },
-  videoControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 12,
-    gap: 12,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-  },
-  controlBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(99, 102, 241, 0.3)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   epgBar: {
     flexDirection: 'row',
@@ -343,6 +292,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   epgItem: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -357,6 +307,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#6366f1',
   },
   epgText: {
+    flex: 1,
     fontSize: 11,
     color: '#888',
   },
@@ -380,6 +331,17 @@ const styles = StyleSheet.create({
   },
   categorySelectorText: {
     fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  categoryCountBadge: {
+    backgroundColor: 'rgba(99, 102, 241, 0.3)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  categoryCountText: {
+    fontSize: 12,
     fontWeight: '600',
     color: '#fff',
   },
@@ -423,6 +385,16 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 12,
   },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+  emptyText: {
+    color: '#555',
+    fontSize: 14,
+    marginTop: 12,
+  },
   channelItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -458,11 +430,17 @@ const styles = StyleSheet.create({
     color: '#666',
     marginTop: 2,
   },
+  favoriteBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   playingIndicator: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 2,
-    marginLeft: 10,
+    marginLeft: 4,
   },
   playingDot: {
     width: 3,
