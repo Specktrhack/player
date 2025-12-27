@@ -6,8 +6,10 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Video, ResizeMode, AVPlaybackStatus } from 'expo-av';
+import Slider from '@react-native-community/slider';
 import {
   Play,
   Pause,
@@ -18,6 +20,7 @@ import {
   Tv,
   AlertCircle,
   RefreshCw,
+  PictureInPicture2,
 } from 'lucide-react-native';
 import { Channel } from '../utils/m3uParser';
 
@@ -29,12 +32,18 @@ interface VideoPlayerProps {
 
 export default function VideoPlayer({ channel, onFavoriteToggle, isFavorite }: VideoPlayerProps) {
   const videoRef = useRef<Video>(null);
+  const { width } = useWindowDimensions();
+  const isMobile = width < 500;
+  
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(1.0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showControls, setShowControls] = useState(true);
+  const [showVolumeSlider, setShowVolumeSlider] = useState(false);
+  const [isPiPActive, setIsPiPActive] = useState(false);
 
   useEffect(() => {
     // Reset state when channel changes
@@ -76,8 +85,21 @@ export default function VideoPlayer({ channel, onFavoriteToggle, isFavorite }: V
 
   const toggleMute = async () => {
     if (!videoRef.current) return;
-    await videoRef.current.setIsMutedAsync(!isMuted);
-    setIsMuted(!isMuted);
+    const newMuted = !isMuted;
+    await videoRef.current.setIsMutedAsync(newMuted);
+    setIsMuted(newMuted);
+  };
+
+  const handleVolumeChange = async (value: number) => {
+    if (!videoRef.current) return;
+    setVolume(value);
+    await videoRef.current.setVolumeAsync(value);
+    if (value === 0) {
+      setIsMuted(true);
+    } else if (isMuted) {
+      setIsMuted(false);
+      await videoRef.current.setIsMutedAsync(false);
+    }
   };
 
   const toggleFullscreen = async () => {
@@ -90,6 +112,30 @@ export default function VideoPlayer({ channel, onFavoriteToggle, isFavorite }: V
       }
     }
     setIsFullscreen(!isFullscreen);
+  };
+
+  const togglePiP = async () => {
+    // PiP is platform-specific
+    if (Platform.OS === 'web') {
+      // Web PiP using Document Picture-in-Picture API
+      try {
+        const videoElement = document.querySelector('video');
+        if (videoElement) {
+          if (document.pictureInPictureElement) {
+            await document.exitPictureInPicture();
+            setIsPiPActive(false);
+          } else if (document.pictureInPictureEnabled) {
+            await videoElement.requestPictureInPicture();
+            setIsPiPActive(true);
+          }
+        }
+      } catch (err) {
+        console.log('PiP not supported:', err);
+      }
+    } else {
+      // For native platforms, use fullscreen as fallback
+      toggleFullscreen();
+    }
   };
 
   const retryStream = async () => {
@@ -105,11 +151,19 @@ export default function VideoPlayer({ channel, onFavoriteToggle, isFavorite }: V
 
   // Hide controls after 3 seconds of no interaction
   useEffect(() => {
-    if (showControls && isPlaying && !isLoading) {
+    if (showControls && isPlaying && !isLoading && !error) {
       const timer = setTimeout(() => setShowControls(false), 3000);
       return () => clearTimeout(timer);
     }
-  }, [showControls, isPlaying, isLoading]);
+  }, [showControls, isPlaying, isLoading, error]);
+
+  // Hide volume slider after 2 seconds
+  useEffect(() => {
+    if (showVolumeSlider) {
+      const timer = setTimeout(() => setShowVolumeSlider(false), 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [showVolumeSlider]);
 
   if (!channel) {
     return (
@@ -134,6 +188,7 @@ export default function VideoPlayer({ channel, onFavoriteToggle, isFavorite }: V
         resizeMode={ResizeMode.CONTAIN}
         shouldPlay={true}
         isMuted={isMuted}
+        volume={volume}
         isLooping={true}
         onPlaybackStatusUpdate={handlePlaybackStatusUpdate}
         onError={(e) => handleError(e)}
@@ -148,7 +203,7 @@ export default function VideoPlayer({ channel, onFavoriteToggle, isFavorite }: V
         </View>
       )}
 
-      {/* Error Overlay */}
+      {/* Error Overlay with Retry */}
       {error && (
         <View style={styles.errorOverlay}>
           <AlertCircle size={48} color="#ef4444" />
@@ -171,9 +226,28 @@ export default function VideoPlayer({ channel, onFavoriteToggle, isFavorite }: V
         </View>
       )}
 
+      {/* Volume Slider (only on non-mobile or when explicitly shown) */}
+      {showControls && !error && showVolumeSlider && !isMobile && (
+        <View style={styles.volumeSliderContainer}>
+          <Volume2 size={14} color="#fff" />
+          <Slider
+            style={styles.volumeSlider}
+            minimumValue={0}
+            maximumValue={1}
+            value={volume}
+            onValueChange={handleVolumeChange}
+            minimumTrackTintColor="#6366f1"
+            maximumTrackTintColor="rgba(255,255,255,0.3)"
+            thumbTintColor="#6366f1"
+          />
+          <Text style={styles.volumeText}>{Math.round(volume * 100)}%</Text>
+        </View>
+      )}
+
       {/* Controls Overlay */}
       {showControls && !error && (
         <View style={styles.controlsOverlay}>
+          {/* Play/Pause */}
           <TouchableOpacity style={styles.controlBtn} onPress={togglePlayPause}>
             {isPlaying ? (
               <Pause size={22} color="#fff" />
@@ -182,14 +256,34 @@ export default function VideoPlayer({ channel, onFavoriteToggle, isFavorite }: V
             )}
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.controlBtn} onPress={toggleMute}>
-            {isMuted ? (
+          {/* Volume (tap to show slider on desktop, toggle mute on mobile) */}
+          <TouchableOpacity 
+            style={styles.controlBtn} 
+            onPress={() => {
+              if (isMobile) {
+                toggleMute();
+              } else {
+                setShowVolumeSlider(!showVolumeSlider);
+              }
+            }}
+            onLongPress={toggleMute}
+          >
+            {isMuted || volume === 0 ? (
               <VolumeX size={20} color="#fff" />
             ) : (
               <Volume2 size={20} color="#fff" />
             )}
           </TouchableOpacity>
 
+          {/* PiP Button */}
+          <TouchableOpacity 
+            style={[styles.controlBtn, isPiPActive && styles.controlBtnActive]} 
+            onPress={togglePiP}
+          >
+            <PictureInPicture2 size={20} color="#fff" />
+          </TouchableOpacity>
+
+          {/* Fullscreen */}
           <TouchableOpacity style={styles.controlBtn} onPress={toggleFullscreen}>
             {isFullscreen ? (
               <Minimize size={20} color="#fff" />
@@ -291,6 +385,28 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  volumeSliderContainer: {
+    position: 'absolute',
+    bottom: 70,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    borderRadius: 8,
+    padding: 10,
+    gap: 8,
+  },
+  volumeSlider: {
+    flex: 1,
+    height: 20,
+  },
+  volumeText: {
+    color: '#fff',
+    fontSize: 12,
+    width: 36,
+    textAlign: 'right',
+  },
   controlsOverlay: {
     position: 'absolute',
     bottom: 0,
@@ -310,5 +426,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(99, 102, 241, 0.4)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  controlBtnActive: {
+    backgroundColor: 'rgba(99, 102, 241, 0.8)',
   },
 });
