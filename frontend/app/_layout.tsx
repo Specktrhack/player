@@ -18,6 +18,7 @@ export default function RootLayout() {
           <Stack.Screen name="index" />
           <Stack.Screen name="dashboard" />
           <Stack.Screen name="player" />
+          <Stack.Screen name="settings" />
         </Stack>
       </View>
     </AppProvider>
