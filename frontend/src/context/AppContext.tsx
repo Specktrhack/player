@@ -102,10 +102,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Fetch EPG when playlist changes
   useEffect(() => {
-    if (playlistData?.epgUrl) {
+    if (playlistData) {
       fetchEPGDataAsync();
     }
-  }, [playlistData?.epgUrl]);
+  }, [playlistData]);
 
   const fetchEPGDataAsync = async () => {
     if (!playlistData) return;
