@@ -19,12 +19,17 @@ import {
   BookOpen,
   Star,
   ChevronDown,
+  ArrowUpAZ,
+  ArrowDownAZ,
+  ListOrdered,
 } from 'lucide-react-native';
 import { useApp } from '../src/context/AppContext';
 import { groupChannelsByCategory, Channel } from '../src/utils/m3uParser';
 import { mockEPG } from '../src/data/mockData';
 import VideoPlayer from '../src/components/VideoPlayer';
-import { PlayerSkeleton, ChannelSkeleton } from '../src/components/LoadingSkeleton';
+import { PlayerSkeleton } from '../src/components/LoadingSkeleton';
+
+type SortOption = 'default' | 'a-z' | 'z-a';
 
 const getCategoryIcon = (category: string, size: number = 16) => {
   const categoryLower = category.toLowerCase();
@@ -34,6 +39,17 @@ const getCategoryIcon = (category: string, size: number = 16) => {
   if (categoryLower.includes('document')) return <BookOpen size={size} color="#6366f1" />;
   if (categoryLower.includes('entertain')) return <Star size={size} color="#6366f1" />;
   return <Tv size={size} color="#6366f1" />;
+};
+
+const getSortIcon = (sortOption: SortOption) => {
+  switch (sortOption) {
+    case 'a-z':
+      return <ArrowUpAZ size={16} color="#6366f1" />;
+    case 'z-a':
+      return <ArrowDownAZ size={16} color="#6366f1" />;
+    default:
+      return <ListOrdered size={16} color="#6366f1" />;
+  }
 };
 
 export default function PlayerScreen() {
@@ -54,6 +70,8 @@ export default function PlayerScreen() {
 
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [showCategories, setShowCategories] = useState(false);
+  const [sortOption, setSortOption] = useState<SortOption>('default');
+  const [showSortMenu, setShowSortMenu] = useState(false);
 
   // Group channels by category
   const groupedChannels = useMemo(() => {
@@ -70,11 +88,23 @@ export default function PlayerScreen() {
     }
   }, [categories, selectedCategory]);
 
-  // Get current channels and apply search filter
+  // Get current channels, apply search filter and sorting
   const currentChannels = useMemo(() => {
-    const channels = selectedCategory ? groupedChannels[selectedCategory] || [] : [];
-    return filteredChannels(channels);
-  }, [selectedCategory, groupedChannels, filteredChannels, searchQuery]);
+    let channels = selectedCategory ? groupedChannels[selectedCategory] || [] : [];
+    channels = filteredChannels(channels);
+    
+    // Apply sorting (create a copy to avoid mutating original)
+    if (sortOption === 'a-z') {
+      return [...channels].sort((a, b) => 
+        a.displayName.localeCompare(b.displayName)
+      );
+    } else if (sortOption === 'z-a') {
+      return [...channels].sort((a, b) => 
+        b.displayName.localeCompare(a.displayName)
+      );
+    }
+    return channels;
+  }, [selectedCategory, groupedChannels, filteredChannels, searchQuery, sortOption]);
 
   const handleChannelSelect = (channel: Channel) => {
     setSelectedChannel(channel);
@@ -87,6 +117,12 @@ export default function PlayerScreen() {
       addToFavorites(channel);
     }
   };
+
+  const sortOptions: { label: string; value: SortOption }[] = [
+    { label: 'Default', value: 'default' },
+    { label: 'A → Z', value: 'a-z' },
+    { label: 'Z → A', value: 'z-a' },
+  ];
 
   // Show skeleton while loading
   if (isLoading || !playlistData) {
@@ -140,24 +176,51 @@ export default function PlayerScreen() {
         </View>
       </View>
 
-      {/* Category Selector */}
-      <TouchableOpacity 
-        style={styles.categorySelector}
-        onPress={() => setShowCategories(!showCategories)}
-      >
-        <View style={styles.categorySelectorLeft}>
-          {getCategoryIcon(selectedCategory, 18)}
-          <Text style={styles.categorySelectorText}>{selectedCategory || 'Select Category'}</Text>
-          <View style={styles.categoryCountBadge}>
-            <Text style={styles.categoryCountText}>{currentChannels.length}</Text>
+      {/* Category & Sort Row */}
+      <View style={styles.filterRow}>
+        {/* Category Selector */}
+        <TouchableOpacity 
+          style={styles.categorySelector}
+          onPress={() => {
+            setShowCategories(!showCategories);
+            setShowSortMenu(false);
+          }}
+        >
+          <View style={styles.categorySelectorLeft}>
+            {getCategoryIcon(selectedCategory, 16)}
+            <Text style={styles.categorySelectorText} numberOfLines={1}>
+              {selectedCategory || 'Category'}
+            </Text>
+            <View style={styles.categoryCountBadge}>
+              <Text style={styles.categoryCountText}>{currentChannels.length}</Text>
+            </View>
           </View>
-        </View>
-        <ChevronDown 
-          size={18} 
-          color="#888" 
-          style={{ transform: [{ rotate: showCategories ? '180deg' : '0deg' }] }}
-        />
-      </TouchableOpacity>
+          <ChevronDown 
+            size={16} 
+            color="#888" 
+            style={{ transform: [{ rotate: showCategories ? '180deg' : '0deg' }] }}
+          />
+        </TouchableOpacity>
+
+        {/* Sort Selector */}
+        <TouchableOpacity 
+          style={styles.sortSelector}
+          onPress={() => {
+            setShowSortMenu(!showSortMenu);
+            setShowCategories(false);
+          }}
+        >
+          {getSortIcon(sortOption)}
+          <Text style={styles.sortText}>
+            {sortOption === 'default' ? 'Sort' : sortOption.toUpperCase()}
+          </Text>
+          <ChevronDown 
+            size={14} 
+            color="#888" 
+            style={{ transform: [{ rotate: showSortMenu ? '180deg' : '0deg' }] }}
+          />
+        </TouchableOpacity>
+      </View>
 
       {/* Category Dropdown */}
       {showCategories && (
@@ -192,6 +255,35 @@ export default function PlayerScreen() {
               </TouchableOpacity>
             ))}
           </ScrollView>
+        </View>
+      )}
+
+      {/* Sort Menu Dropdown */}
+      {showSortMenu && (
+        <View style={styles.sortDropdown}>
+          {sortOptions.map((option) => (
+            <TouchableOpacity
+              key={option.value}
+              style={[
+                styles.sortOption,
+                sortOption === option.value && styles.sortOptionActive,
+              ]}
+              onPress={() => {
+                setSortOption(option.value);
+                setShowSortMenu(false);
+              }}
+            >
+              {getSortIcon(option.value)}
+              <Text
+                style={[
+                  styles.sortOptionText,
+                  sortOption === option.value && styles.sortOptionTextActive,
+                ]}
+              >
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
       )}
 
@@ -288,7 +380,7 @@ const styles = StyleSheet.create({
   epgBar: {
     flexDirection: 'row',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     gap: 16,
   },
   epgItem: {
@@ -311,39 +403,60 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#888',
   },
+  filterRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 12,
+    marginBottom: 8,
+    gap: 8,
+  },
   categorySelector: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginHorizontal: 12,
-    marginBottom: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: 'rgba(99, 102, 241, 0.1)',
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(99, 102, 241, 0.2)',
   },
   categorySelectorLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   categorySelectorText: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 13,
     fontWeight: '600',
     color: '#fff',
   },
   categoryCountBadge: {
     backgroundColor: 'rgba(99, 102, 241, 0.3)',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 5,
   },
   categoryCountText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: '#fff',
+  },
+  sortSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 10,
+    gap: 6,
+  },
+  sortText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#888',
   },
   categoryDropdown: {
     paddingHorizontal: 12,
@@ -379,6 +492,34 @@ const styles = StyleSheet.create({
   categoryChipCountText: {
     fontSize: 10,
     color: '#888',
+    fontWeight: '600',
+  },
+  sortDropdown: {
+    marginHorizontal: 12,
+    marginBottom: 8,
+    backgroundColor: 'rgba(30, 30, 50, 0.95)',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(99, 102, 241, 0.2)',
+    overflow: 'hidden',
+  },
+  sortOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  sortOptionActive: {
+    backgroundColor: 'rgba(99, 102, 241, 0.15)',
+  },
+  sortOptionText: {
+    fontSize: 14,
+    color: '#888',
+  },
+  sortOptionTextActive: {
+    color: '#fff',
     fontWeight: '600',
   },
   channelList: {
