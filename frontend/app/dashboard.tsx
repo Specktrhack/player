@@ -162,7 +162,7 @@ export default function Dashboard() {
           {dashboardCards.map((card) => (
             <TouchableOpacity
               key={card.id}
-              style={[styles.card, { backgroundColor: card.color, width: cardWidth }]}
+              style={[styles.card, { backgroundColor: card.color }]}
               onPress={() => handleCardPress(card)}
               activeOpacity={0.85}
             >
