@@ -1,4 +1,5 @@
 // M3U Parser Engine for Quantum Stream
+// Enhanced with EPG URL detection
 
 export interface Channel {
   id: string;
@@ -14,16 +15,32 @@ export interface ParsedPlaylist {
   movies: Channel[];
   series: Channel[];
   categories: string[];
+  epgUrl: string | null;
 }
 
 export function parseM3U(content: string): ParsedPlaylist {
   const lines = content.split('\n');
   const channels: Channel[] = [];
+  let epgUrl: string | null = null;
   
   let currentExtInf = '';
   
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
+    
+    // Check for EPG URL in the header (first line usually)
+    if (line.startsWith('#EXTM3U')) {
+      // Look for url-tvg or x-tvg-url attribute
+      const urlTvgMatch = line.match(/url-tvg="([^"]*)"/i);
+      const xTvgUrlMatch = line.match(/x-tvg-url="([^"]*)"/i);
+      
+      if (urlTvgMatch && urlTvgMatch[1]) {
+        epgUrl = urlTvgMatch[1];
+      } else if (xTvgUrlMatch && xTvgUrlMatch[1]) {
+        epgUrl = xTvgUrlMatch[1];
+      }
+      continue;
+    }
     
     if (line.startsWith('#EXTINF')) {
       currentExtInf = line;
@@ -47,7 +64,7 @@ export function parseM3U(content: string): ParsedPlaylist {
     const groupLower = channel.group.toLowerCase();
     categoriesSet.add(channel.group);
     
-    if (groupLower.includes('movie')) {
+    if (groupLower.includes('movie') || groupLower.includes('vod')) {
       movies.push(channel);
     } else if (groupLower.includes('series') || groupLower.includes('episode')) {
       series.push(channel);
@@ -61,6 +78,7 @@ export function parseM3U(content: string): ParsedPlaylist {
     movies,
     series,
     categories: Array.from(categoriesSet),
+    epgUrl,
   };
 }
 
@@ -111,4 +129,17 @@ export function groupChannelsByCategory(channels: Channel[]): Record<string, Cha
   });
   
   return grouped;
+}
+
+// Get all channel IDs for EPG matching
+export function getAllChannelIds(playlist: ParsedPlaylist): string[] {
+  const ids: string[] = [];
+  
+  [...playlist.liveTV, ...playlist.movies, ...playlist.series].forEach(channel => {
+    if (channel.id && channel.id !== '') {
+      ids.push(channel.id);
+    }
+  });
+  
+  return [...new Set(ids)]; // Remove duplicates
 }
