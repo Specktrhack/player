@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,8 +21,10 @@ import {
   Calendar,
   Wifi,
   LogOut,
+  X,
 } from 'lucide-react-native';
 import { useApp } from '../src/context/AppContext';
+import { DashboardSkeleton } from '../src/components/LoadingSkeleton';
 
 interface DashboardCard {
   id: string;
@@ -37,14 +39,52 @@ interface DashboardCard {
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { userCredentials, playlistData, setIsConnected, setPlaylistData, favorites } = useApp();
-  const [searchQuery, setSearchQuery] = useState('');
+  const { 
+    userCredentials, 
+    playlistData, 
+    setIsConnected, 
+    setPlaylistData, 
+    favorites,
+    searchQuery,
+    setSearchQuery,
+    filteredChannels,
+    isLoading,
+  } = useApp();
+  
+  const [localSearch, setLocalSearch] = useState('');
 
   const handleLogout = () => {
     setIsConnected(false);
     setPlaylistData(null);
+    setSearchQuery('');
     router.replace('/');
   };
+
+  const handleSearch = (text: string) => {
+    setLocalSearch(text);
+    setSearchQuery(text);
+  };
+
+  const clearSearch = () => {
+    setLocalSearch('');
+    setSearchQuery('');
+  };
+
+  // Get all channels for search
+  const allChannels = useMemo(() => {
+    if (!playlistData) return [];
+    return [
+      ...playlistData.liveTV,
+      ...playlistData.movies,
+      ...playlistData.series,
+    ];
+  }, [playlistData]);
+
+  // Filter channels based on search
+  const searchResults = useMemo(() => {
+    if (!localSearch.trim()) return [];
+    return filteredChannels(allChannels).slice(0, 5); // Show top 5 results
+  }, [localSearch, allChannels, filteredChannels]);
 
   const dashboardCards: DashboardCard[] = [
     {
@@ -102,6 +142,15 @@ export default function Dashboard() {
     }
   };
 
+  // Show skeleton while loading
+  if (isLoading) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <DashboardSkeleton />
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
@@ -127,10 +176,39 @@ export default function Dashboard() {
           style={styles.searchInput}
           placeholder="Search channels, movies..."
           placeholderTextColor="#555"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
+          value={localSearch}
+          onChangeText={handleSearch}
         />
+        {localSearch.length > 0 && (
+          <TouchableOpacity onPress={clearSearch} style={styles.clearBtn}>
+            <X size={16} color="#666" />
+          </TouchableOpacity>
+        )}
       </View>
+
+      {/* Search Results Dropdown */}
+      {searchResults.length > 0 && (
+        <View style={styles.searchResults}>
+          {searchResults.map((channel) => (
+            <TouchableOpacity
+              key={channel.id}
+              style={styles.searchResultItem}
+              onPress={() => {
+                clearSearch();
+                router.push('/player');
+              }}
+            >
+              <Tv size={16} color="#6366f1" />
+              <View style={styles.searchResultInfo}>
+                <Text style={styles.searchResultName} numberOfLines={1}>
+                  {channel.displayName}
+                </Text>
+                <Text style={styles.searchResultGroup}>{channel.group}</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {/* Subscription Info */}
       <View style={styles.subscriptionCard}>
@@ -272,6 +350,39 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 14,
     color: '#fff',
+  },
+  clearBtn: {
+    padding: 4,
+  },
+  searchResults: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    backgroundColor: 'rgba(30, 30, 50, 0.95)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(99, 102, 241, 0.2)',
+    overflow: 'hidden',
+  },
+  searchResultItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    gap: 10,
+  },
+  searchResultInfo: {
+    flex: 1,
+  },
+  searchResultName: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  searchResultGroup: {
+    color: '#666',
+    fontSize: 11,
+    marginTop: 2,
   },
   subscriptionCard: {
     marginHorizontal: 16,
