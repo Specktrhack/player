@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,9 +25,6 @@ import {
 } from 'lucide-react-native';
 import { useApp } from '../src/context/AppContext';
 
-const { width } = Dimensions.get('window');
-const cardWidth = (width - 56) / 2;
-
 interface DashboardCard {
   id: string;
   title: string;
@@ -41,8 +38,11 @@ interface DashboardCard {
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { userCredentials, playlistData, setIsConnected, setPlaylistData, favorites } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
+
+  const cardWidth = (width - 52) / 2;
 
   const handleLogout = () => {
     setIsConnected(false);
@@ -54,8 +54,8 @@ export default function Dashboard() {
     {
       id: 'livetv',
       title: 'Live TV',
-      subtitle: 'Watch live channels',
-      icon: <Tv size={26} color="#fff" />,
+      subtitle: 'Watch live',
+      icon: <Tv size={24} color="#fff" />,
       color: '#6366f1',
       route: '/player',
       count: playlistData?.liveTV.length || 0,
@@ -63,39 +63,39 @@ export default function Dashboard() {
     {
       id: 'movies',
       title: 'Movies',
-      subtitle: 'On-demand films',
-      icon: <Film size={26} color="#fff" />,
+      subtitle: 'On-demand',
+      icon: <Film size={24} color="#fff" />,
       color: '#ec4899',
       count: playlistData?.movies.length || 0,
     },
     {
       id: 'series',
       title: 'Series',
-      subtitle: 'TV series & shows',
-      icon: <Clapperboard size={26} color="#fff" />,
+      subtitle: 'TV shows',
+      icon: <Clapperboard size={24} color="#fff" />,
       color: '#f59e0b',
       count: playlistData?.series.length || 0,
     },
     {
       id: 'catchup',
       title: 'Catch Up',
-      subtitle: 'Replay past shows',
-      icon: <Clock size={26} color="#fff" />,
+      subtitle: 'Replay shows',
+      icon: <Clock size={24} color="#fff" />,
       color: '#10b981',
     },
     {
       id: 'favorites',
       title: 'Favorites',
-      subtitle: 'Your saved channels',
-      icon: <Heart size={26} color="#fff" />,
+      subtitle: 'Saved',
+      icon: <Heart size={24} color="#fff" />,
       color: '#ef4444',
       count: favorites.length,
     },
     {
       id: 'settings',
       title: 'Settings',
-      subtitle: 'App preferences',
-      icon: <Settings size={26} color="#fff" />,
+      subtitle: 'Preferences',
+      icon: <Settings size={24} color="#fff" />,
       color: '#64748b',
     },
   ];
@@ -112,7 +112,7 @@ export default function Dashboard() {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.userAvatar}>
-            <User size={20} color="#fff" />
+            <User size={18} color="#fff" />
           </View>
           <View>
             <Text style={styles.greeting}>Welcome back,</Text>
@@ -120,16 +120,16 @@ export default function Dashboard() {
           </View>
         </View>
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <LogOut size={20} color="#888" />
+          <LogOut size={18} color="#888" />
         </TouchableOpacity>
       </View>
 
       {/* Search Bar */}
       <View style={styles.searchContainer}>
-        <Search size={18} color="#666" style={styles.searchIcon} />
+        <Search size={16} color="#666" style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search channels, movies, series..."
+          placeholder="Search channels, movies..."
           placeholderTextColor="#555"
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -140,13 +140,13 @@ export default function Dashboard() {
       <View style={styles.subscriptionCard}>
         <View style={styles.subscriptionRow}>
           <View style={styles.subscriptionItem}>
-            <Calendar size={16} color="#6366f1" />
+            <Calendar size={14} color="#6366f1" />
             <Text style={styles.subscriptionLabel}>Expires</Text>
             <Text style={styles.subscriptionValue}>{userCredentials?.expirationDate || 'N/A'}</Text>
           </View>
           <View style={styles.subscriptionDivider} />
           <View style={styles.subscriptionItem}>
-            <Wifi size={16} color="#10b981" />
+            <Wifi size={14} color="#10b981" />
             <Text style={styles.subscriptionLabel}>Status</Text>
             <Text style={[styles.subscriptionValue, styles.statusActive]}>
               {userCredentials?.status || 'Active'}
@@ -162,15 +162,17 @@ export default function Dashboard() {
           {dashboardCards.map((card) => (
             <TouchableOpacity
               key={card.id}
-              style={[styles.card, { backgroundColor: card.color }]}
+              style={[styles.card, { backgroundColor: card.color, width: cardWidth }]}
               onPress={() => handleCardPress(card)}
               activeOpacity={0.85}
             >
               <View style={styles.cardIconContainer}>
                 {card.icon}
               </View>
-              <Text style={styles.cardTitle}>{card.title}</Text>
-              <Text style={styles.cardSubtitle}>{card.subtitle}</Text>
+              <View>
+                <Text style={styles.cardTitle}>{card.title}</Text>
+                <Text style={styles.cardSubtitle}>{card.subtitle}</Text>
+              </View>
               {card.count !== undefined && (
                 <View style={styles.countBadge}>
                   <Text style={styles.countText}>{card.count}</Text>
@@ -193,7 +195,7 @@ export default function Dashboard() {
                (playlistData?.movies.length || 0) + 
                (playlistData?.series.length || 0)}
             </Text>
-            <Text style={styles.statLabel}>Total Channels</Text>
+            <Text style={styles.statLabel}>Channels</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
@@ -204,7 +206,7 @@ export default function Dashboard() {
       </ScrollView>
 
       {/* Footer */}
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 10 }]}>
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 8 }]}>
         <View style={styles.connectionStatus}>
           <View style={styles.statusDot} />
           <Text style={styles.footerText}>Connected</Text>
@@ -224,35 +226,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   userAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: '#6366f1',
     alignItems: 'center',
     justifyContent: 'center',
   },
   greeting: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#888',
   },
   username: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: '700',
     color: '#fff',
   },
   logoutBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -260,29 +262,29 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 20,
-    marginBottom: 16,
+    marginHorizontal: 16,
+    marginBottom: 12,
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    borderRadius: 12,
+    paddingHorizontal: 12,
   },
   searchIcon: {
-    marginRight: 10,
+    marginRight: 8,
   },
   searchInput: {
     flex: 1,
-    paddingVertical: 14,
-    fontSize: 15,
+    paddingVertical: 12,
+    fontSize: 14,
     color: '#fff',
   },
   subscriptionCard: {
-    marginHorizontal: 20,
-    marginBottom: 20,
+    marginHorizontal: 16,
+    marginBottom: 16,
     backgroundColor: 'rgba(99, 102, 241, 0.1)',
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(99, 102, 241, 0.2)',
-    padding: 16,
+    padding: 12,
   },
   subscriptionRow: {
     flexDirection: 'row',
@@ -291,21 +293,21 @@ const styles = StyleSheet.create({
   subscriptionItem: {
     flex: 1,
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
   },
   subscriptionDivider: {
     width: 1,
-    height: 40,
+    height: 36,
     backgroundColor: 'rgba(99, 102, 241, 0.2)',
   },
   subscriptionLabel: {
-    fontSize: 11,
+    fontSize: 10,
     color: '#888',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   subscriptionValue: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: '#fff',
   },
@@ -314,41 +316,39 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: '#fff',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   cardsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   card: {
-    width: cardWidth,
-    height: 130,
-    borderRadius: 16,
-    padding: 14,
+    height: 120,
+    borderRadius: 14,
+    padding: 12,
     justifyContent: 'space-between',
     marginBottom: 12,
   },
   cardIconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 10,
     backgroundColor: 'rgba(0, 0, 0, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#fff',
-    marginTop: 4,
   },
   cardSubtitle: {
     fontSize: 11,
@@ -356,38 +356,38 @@ const styles = StyleSheet.create({
   },
   countBadge: {
     position: 'absolute',
-    top: 12,
-    right: 12,
+    top: 10,
+    right: 10,
     backgroundColor: 'rgba(0, 0, 0, 0.3)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
   countText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: '#fff',
   },
   statsBar: {
     flexDirection: 'row',
     backgroundColor: 'rgba(255, 255, 255, 0.03)',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 20,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 16,
   },
   statItem: {
     flex: 1,
     alignItems: 'center',
   },
   statValue: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700',
     color: '#6366f1',
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: 10,
     color: '#888',
-    marginTop: 4,
+    marginTop: 2,
   },
   statDivider: {
     width: 1,
@@ -397,8 +397,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingHorizontal: 16,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.05)',
   },
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#10b981',
   },
   footerText: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#666',
   },
 });
