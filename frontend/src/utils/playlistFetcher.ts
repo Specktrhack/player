@@ -1,9 +1,16 @@
-import { parseM3U, ParsedPlaylist } from './m3uParser';
+import { parseM3U, ParsedPlaylist, getAllChannelIds } from './m3uParser';
+import { parseXMLTV, EPGData } from './epgParser';
 import { mockM3U } from '../data/mockData';
 
 export interface FetchResult {
   success: boolean;
   data?: ParsedPlaylist;
+  error?: string;
+}
+
+export interface EPGFetchResult {
+  success: boolean;
+  data?: EPGData;
   error?: string;
 }
 
@@ -107,14 +114,78 @@ export async function fetchXtreamPlaylist(
   return fetchPlaylist(m3uUrl);
 }
 
+// Fetch EPG data from XMLTV URL
+export async function fetchEPGData(
+  url: string, 
+  channelIds: string[]
+): Promise<EPGFetchResult> {
+  if (!url || url.trim() === '') {
+    return { success: false, error: 'No EPG URL provided' };
+  }
+
+  console.log('Fetching EPG from:', url);
+  console.log('For channels:', channelIds.length);
+
+  // Try direct fetch first
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'Accept': 'text/xml, application/xml, */*',
+      },
+    });
+
+    if (response.ok) {
+      const content = await response.text();
+      if (isValidXMLTV(content)) {
+        const epgData = parseXMLTV(content, channelIds);
+        return { success: true, data: epgData };
+      }
+    }
+  } catch (directError) {
+    console.log('Direct EPG fetch failed, trying CORS proxies...', directError);
+  }
+
+  // Try with CORS proxies
+  for (const proxy of CORS_PROXIES) {
+    try {
+      const proxyUrl = proxy + encodeURIComponent(url);
+      const response = await fetch(proxyUrl, {
+        method: 'GET',
+        headers: {
+          'Accept': 'text/xml, application/xml, */*',
+        },
+      });
+
+      if (response.ok) {
+        const content = await response.text();
+        if (isValidXMLTV(content)) {
+          const epgData = parseXMLTV(content, channelIds);
+          return { success: true, data: epgData };
+        }
+      }
+    } catch (proxyError) {
+      console.log(`EPG Proxy ${proxy} failed:`, proxyError);
+      continue;
+    }
+  }
+
+  return {
+    success: false,
+    error: 'Failed to fetch EPG data',
+  };
+}
+
 function isValidM3U(content: string): boolean {
-  // Check if content starts with #EXTM3U or contains #EXTINF tags
   const trimmed = content.trim();
   return trimmed.startsWith('#EXTM3U') || trimmed.includes('#EXTINF');
 }
 
+function isValidXMLTV(content: string): boolean {
+  const trimmed = content.trim().toLowerCase();
+  return trimmed.includes('<tv') || trimmed.includes('<programme');
+}
+
 export function getStreamUrl(channel: { url: string }): string {
-  // For HLS streams, we may need to use a proxy
-  // For now, return the direct URL
   return channel.url;
 }
