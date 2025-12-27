@@ -133,6 +133,7 @@ export default function Dashboard() {
       subtitle: 'Preferences',
       icon: <Settings size={24} color="#fff" />,
       color: '#64748b',
+      route: '/settings',
     },
   ];
 
