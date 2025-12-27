@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ParsedPlaylist, Channel, getAllChannelIds } from '../utils/m3uParser';
 import { EPGData, calculateProgramProgress } from '../utils/epgParser';
 import { fetchEPGData } from '../utils/playlistFetcher';
+import { generateMockEPG } from '../data/mockData';
 
 interface UserCredentials {
   username: string;
