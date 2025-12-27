@@ -9,44 +9,60 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  Dimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Tv, Link, Server, User, Lock, Zap, Play, Radio } from 'lucide-react-native';
+import { Tv, Link, Server, User, Lock, Zap, Play, Radio, AlertCircle } from 'lucide-react-native';
 import { useApp } from '../src/context/AppContext';
-import { parseM3U } from '../src/utils/m3uParser';
-import { mockM3U, mockUserCredentials } from '../src/data/mockData';
-
-const { width } = Dimensions.get('window');
+import { fetchPlaylist, fetchXtreamPlaylist } from '../src/utils/playlistFetcher';
+import { mockUserCredentials } from '../src/data/mockData';
 
 export default function PlaylistGateway() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { setPlaylistData, setUserCredentials, setIsConnected, setIsLoading, isLoading } = useApp();
+  const { setPlaylistData, setUserCredentials, setIsConnected, setPlaylistUrl } = useApp();
   
   const [activeTab, setActiveTab] = useState<'m3u' | 'xtream'>('m3u');
-  const [playlistUrl, setPlaylistUrl] = useState('');
+  const [playlistUrlInput, setPlaylistUrlInput] = useState('');
   const [serverUrl, setServerUrl] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleConnect = async () => {
     setIsLoading(true);
-    
-    // Simulate loading delay for better UX
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
+    setError(null);
+
     try {
-      // Use mock data for demonstration
-      // In a real app, you would fetch from the URL or Xtream API
-      const parsedData = parseM3U(mockM3U);
-      setPlaylistData(parsedData);
-      setUserCredentials(mockUserCredentials);
-      setIsConnected(true);
-      router.replace('/dashboard');
-    } catch (error) {
-      console.error('Connection error:', error);
+      let result;
+      
+      if (activeTab === 'm3u') {
+        result = await fetchPlaylist(playlistUrlInput.trim());
+        if (result.success) {
+          setPlaylistUrl(playlistUrlInput.trim());
+        }
+      } else {
+        result = await fetchXtreamPlaylist(serverUrl.trim(), username.trim(), password.trim());
+        if (result.success) {
+          setPlaylistUrl(serverUrl.trim());
+        }
+      }
+
+      if (result.success && result.data) {
+        setPlaylistData(result.data);
+        setUserCredentials({
+          ...mockUserCredentials,
+          username: username.trim() || 'quantum_user',
+        });
+        setIsConnected(true);
+        router.replace('/dashboard');
+      } else {
+        setError(result.error || 'Failed to load playlist');
+      }
+    } catch (err) {
+      console.error('Connection error:', err);
+      setError('An unexpected error occurred. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -60,6 +76,7 @@ export default function PlaylistGateway() {
       <ScrollView 
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 20 }]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Logo Section */}
         <View style={styles.logoSection}>
@@ -79,7 +96,7 @@ export default function PlaylistGateway() {
             <View style={styles.tabContainer}>
               <TouchableOpacity
                 style={[styles.tab, activeTab === 'm3u' && styles.activeTab]}
-                onPress={() => setActiveTab('m3u')}
+                onPress={() => { setActiveTab('m3u'); setError(null); }}
               >
                 <Link size={16} color={activeTab === 'm3u' ? '#fff' : '#666'} />
                 <Text style={[styles.tabText, activeTab === 'm3u' && styles.activeTabText]}>
@@ -88,7 +105,7 @@ export default function PlaylistGateway() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.tab, activeTab === 'xtream' && styles.activeTab]}
-                onPress={() => setActiveTab('xtream')}
+                onPress={() => { setActiveTab('xtream'); setError(null); }}
               >
                 <Server size={16} color={activeTab === 'xtream' ? '#fff' : '#666'} />
                 <Text style={[styles.tabText, activeTab === 'xtream' && styles.activeTabText]}>
@@ -96,6 +113,14 @@ export default function PlaylistGateway() {
                 </Text>
               </TouchableOpacity>
             </View>
+
+            {/* Error Message */}
+            {error && (
+              <View style={styles.errorContainer}>
+                <AlertCircle size={16} color="#ef4444" />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            )}
 
             {/* M3U Tab Content */}
             {activeTab === 'm3u' && (
@@ -108,10 +133,11 @@ export default function PlaylistGateway() {
                       style={styles.input}
                       placeholder="http://example.com/playlist.m3u"
                       placeholderTextColor="#444"
-                      value={playlistUrl}
-                      onChangeText={setPlaylistUrl}
+                      value={playlistUrlInput}
+                      onChangeText={setPlaylistUrlInput}
                       autoCapitalize="none"
                       autoCorrect={false}
+                      keyboardType="url"
                     />
                   </View>
                 </View>
@@ -126,6 +152,12 @@ export default function PlaylistGateway() {
                   <Radio size={20} color="#6366f1" />
                   <Text style={styles.fileUploadText}>Upload M3U File</Text>
                 </TouchableOpacity>
+
+                <View style={styles.hintContainer}>
+                  <Text style={styles.hintText}>
+                    Tip: Supports .m3u and .m3u8 playlist formats
+                  </Text>
+                </View>
               </View>
             )}
 
@@ -144,6 +176,7 @@ export default function PlaylistGateway() {
                       onChangeText={setServerUrl}
                       autoCapitalize="none"
                       autoCorrect={false}
+                      keyboardType="url"
                     />
                   </View>
                 </View>
@@ -190,7 +223,10 @@ export default function PlaylistGateway() {
               disabled={isLoading}
             >
               {isLoading ? (
-                <ActivityIndicator color="#fff" size="small" />
+                <>
+                  <ActivityIndicator color="#fff" size="small" />
+                  <Text style={styles.connectBtnText}>Connecting...</Text>
+                </>
               ) : (
                 <>
                   <Zap size={20} color="#fff" />
@@ -303,6 +339,20 @@ const styles = StyleSheet.create({
   activeTabText: {
     color: '#fff',
   },
+  errorContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 16,
+    gap: 8,
+  },
+  errorText: {
+    flex: 1,
+    color: '#ef4444',
+    fontSize: 13,
+  },
   tabContent: {
     marginBottom: 20,
   },
@@ -363,6 +413,14 @@ const styles = StyleSheet.create({
     color: '#6366f1',
     fontSize: 14,
     fontWeight: '600',
+  },
+  hintContainer: {
+    marginTop: 12,
+  },
+  hintText: {
+    fontSize: 11,
+    color: '#555',
+    textAlign: 'center',
   },
   connectBtn: {
     flexDirection: 'row',
