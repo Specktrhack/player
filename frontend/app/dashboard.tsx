@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   cardsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 16,
+    justifyContent: 'space-between',
     marginBottom: 24,
   },
   card: {
@@ -334,6 +334,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 14,
     justifyContent: 'space-between',
+    marginBottom: 12,
   },
   cardIconContainer: {
     width: 44,
