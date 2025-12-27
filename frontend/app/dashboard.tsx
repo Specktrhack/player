@@ -26,7 +26,7 @@ import {
 import { useApp } from '../src/context/AppContext';
 
 const { width } = Dimensions.get('window');
-const cardWidth = (width - 60) / 2;
+const cardWidth = (width - 56) / 2;
 
 interface DashboardCard {
   id: string;
@@ -330,27 +330,27 @@ const styles = StyleSheet.create({
   },
   card: {
     width: cardWidth,
-    height: cardWidth * 0.9,
-    borderRadius: 20,
-    padding: 16,
+    height: 130,
+    borderRadius: 16,
+    padding: 14,
     justifyContent: 'space-between',
   },
   cardIconContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: 'rgba(0, 0, 0, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: '#fff',
-    marginTop: 8,
+    marginTop: 4,
   },
   cardSubtitle: {
-    fontSize: 12,
+    fontSize: 11,
     color: 'rgba(255, 255, 255, 0.7)',
   },
   countBadge: {
