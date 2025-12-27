@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
-  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,11 +37,8 @@ interface DashboardCard {
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const { userCredentials, playlistData, setIsConnected, setPlaylistData, favorites } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
-
-  const cardWidth = (width - 52) / 2;
 
   const handleLogout = () => {
     setIsConnected(false);
